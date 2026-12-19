@@ -16,6 +16,15 @@ opt-level = 3
 [profile.release.package.xn]
 opt-level = 3
 
+# Half the disk space, which adds up when several checkouts build at once. Crashes still say which line of ours.
+# To step through code in a debugger, build with CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
+[profile.dev.package."*"]
+debug = false
+
 # Otherwise it takes longer to make speech than to say it.
 [profile.dev.package.ptts]
 opt-level = 3
