@@ -140,6 +140,7 @@ impl Bots {
                     Order::Name(new) => this.rename(&speaker, &new),
                     // All at once below, as one question.
                     Order::Delete(name) => doomed.push(name),
+                    Order::Rule(_) => todo!("rules: propose"),
                     Order::Job(job) => {
                         this.edit(&speaker, |bot| bot.job = job.clone());
                         brain.change_job(&job, true);

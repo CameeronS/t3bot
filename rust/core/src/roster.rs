@@ -5,7 +5,7 @@ use unicode_normalization::UnicodeNormalization;
 use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
 use uuid::Uuid;
 
-use crate::speed::Speed;
+use crate::{rules::Rule, speed::Speed};
 
 /// One of the user's bots: who it is, and the T3 Code thread it thinks in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +45,9 @@ pub struct Profile {
     /// The group it's in. Without one, or with one that's gone, it's on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// The rules the user set for it, apart from its job. See `rules`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<Rule>,
 }
 
 impl Profile {
@@ -64,6 +67,7 @@ impl Profile {
             color: 0,
             shape: None,
             group: None,
+            rules: Vec::new(),
         }
     }
 

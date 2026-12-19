@@ -4,7 +4,10 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 
-use crate::speech_text::{is_newline, trim};
+use crate::{
+    rules::Change,
+    speech_text::{is_newline, trim},
+};
 
 /// A thread on this computer, or on a linked machine when `environment` is set.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -46,6 +49,9 @@ pub enum Order {
     Delete(String),
     /// `(read NAME)`: what another of the user's bots has been saying and doing lately. Reading changes nothing there.
     Read(String),
+    /// `(rule add TEXT)`, `(rule edit N: TEXT)`, `(rule remove N)`, `(rule on N)` or `(rule off N)`: change this bot's
+    /// rules, once the user says yes to the app. See `rules::Proposal`.
+    Rule(Change<usize>),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

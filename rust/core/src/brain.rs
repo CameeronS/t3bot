@@ -393,6 +393,11 @@ impl Brain {
         }
     }
 
+    /// The rules that go along with every message to the bot from now on, the ones that are off apart.
+    pub fn use_rules(&self, _rules: &[crate::rules::Rule]) {
+        todo!("rules: brain")
+    }
+
     /// Makes sure the thread exists, and returns its id so the app can come back to it later.
     pub async fn prepare(&self) -> Result<String> {
         // Two at once would start two threads, so callers share a task, which finishes even if they all leave.
