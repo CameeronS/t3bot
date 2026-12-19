@@ -9,7 +9,7 @@ use futures_util::{
 use jiff::Timestamp;
 use t3bot_core::{
     Error, Result,
-    brain::{Brain, Ending, Heard, Input, NOT_FOR_ME, Outcome, sent_line},
+    brain::{Brain, Ending, Heard, Input, Kind, NOT_FOR_ME, Outcome},
     deletion::Deletion,
     orders::Order,
     overview::Contact,
@@ -232,7 +232,7 @@ impl Bots {
                             return;
                         }
                         if is_still_here() {
-                            this.change().add_line(false, &sent_line(&message, Some(&to.name)), vec![]);
+                            this.change().add_line(Kind::Sent(to.name.clone()), &message, vec![]);
                             confirm(&format!("Sent to {}.", to.name));
                         }
                         this.send(message, sender, to, input.clone(), aloud);
@@ -275,7 +275,7 @@ impl Bots {
                             {
                                 let state = &mut *this.change();
                                 (state.view.contact, state.last_passed_on) = (to.or(Some(contact)), Timestamp::now());
-                                state.add_line(false, &sent_line(&message, Some(&name)), vec![]);
+                                state.add_line(Kind::SentThread(name.clone()), &message, vec![]);
                             }
                             confirm(&if is_same { "Sent.".into() } else { format!("Sent to {name}.") });
                         }

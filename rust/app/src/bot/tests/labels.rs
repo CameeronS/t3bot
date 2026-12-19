@@ -43,7 +43,8 @@ async fn a_thread_a_bot_starts_gets_its_name_in_t3_code_but_not_here() {
 
     world.answer(|_, message| done(if message.starts_with("Tell") { "(tell login)\nUse passkeys." } else { "Okay." }));
     let view = world.say("Tell it to use passkeys").await;
-    assert_eq!(last(&view), "Sent to Fix the login page: “Use passkeys.”");
+    assert_eq!(last(&view), "Use passkeys.");
+    assert_eq!(view.lines.last().unwrap().kind, t3bot_core::brain::Kind::SentThread("Fix the login page".into()));
     assert_eq!(view.contact.as_ref().map(|contact| contact.name.as_str()), Some("Fix the login page"));
     let told = world.sent_to("main").concat();
     assert!(told.contains("\"[T3Bot] Fix the login page\""), "the bots see the whole title: {told}");

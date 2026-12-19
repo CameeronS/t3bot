@@ -60,6 +60,7 @@ pub struct ThreadState {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
+    pub created_at: Option<String>,
     pub role: String,
     pub run_id: Option<String>,
     pub text: String,

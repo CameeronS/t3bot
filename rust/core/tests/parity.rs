@@ -113,7 +113,14 @@ fn replies_from_the_bot_itself() {
     hold("forBot", |case| {
         let reply = text(&case["in"]);
         let orders = orders::read(reply, true).orders;
-        let outcome = brain::Outcome { text: reply.into(), ending: brain::Ending::Finished, orders, run: None, began: NOW };
+        let outcome = brain::Outcome {
+            display: vec![],
+            text: reply.into(),
+            ending: brain::Ending::Finished,
+            orders,
+            run: None,
+            began: NOW,
+        };
         vec![("for bot", outcome.is_for_bot().into(), case["out"].clone())]
     });
 }
@@ -178,18 +185,33 @@ fn voices_by_name() {
 
 #[test]
 fn conversation() {
-    hold("sent", |case| vec![("sent", brain::sent_line("Hi.", case["to"].as_str()).into(), case["out"].clone())]);
     hold("lines", |case| {
         let lines = brain::lines(&list::<client::Message>(&case["messages"]), |_| vec![]);
-        let ours = lines
-            .iter()
-            .map(|line| {
-                json!({
-                    "isUser": line.is_user, "isNote": line.is_note, "text": line.text, "imageCount": line.image_count,
+        // Swift still reads adjacent replies and sent cards as one utterance.
+        let mut ours: Vec<Value> = vec![];
+        for line in lines {
+            let user = line.kind == brain::Kind::User;
+            let note = line.kind == brain::Kind::Note;
+            let text = match line.kind {
+                brain::Kind::SentThread(_) => format!("Sent: “{}”", line.text),
+                brain::Kind::Sent(to) => format!("Sent to {to}: “{}”", line.text),
+                brain::Kind::Reply | brain::Kind::News(_) => speech_text::spoken(&line.text),
+                _ => line.text,
+            };
+            if !user
+                && !note
+                && let Some(last) = ours.last_mut()
+                && last["isUser"] == false
+                && last["isNote"] == false
+            {
+                last["text"] = format!("{} {text}", last["text"].as_str().unwrap()).into();
+            } else {
+                ours.push(json!({
+                    "isUser": user, "isNote": note, "text": text, "imageCount": line.image_count,
                     "isTyped": line.input != brain::Input::Spoken,
-                })
-            })
-            .collect::<Vec<_>>();
+                }));
+            }
+        }
         vec![("lines", ours.into(), case["out"].clone())]
     });
 }

@@ -96,7 +96,11 @@ async fn main() -> Result<()> {
     println!("after a restart it's the same thread: {}", again.prepare().await? == thread);
     for line in again.history().await? {
         let images = if line.image_count > 0 { format!(" [{} image]", line.image_count) } else { String::new() };
-        println!("{}: {}{images}", if line.is_user { "user" } else { "bot" }, line.text.chars().take(160).collect::<String>());
+        println!(
+            "{}: {}{images}",
+            if line.kind == t3bot_core::brain::Kind::User { "user" } else { "bot" },
+            line.text.chars().take(160).collect::<String>()
+        );
     }
     Ok(())
 }

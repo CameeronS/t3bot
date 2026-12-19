@@ -87,6 +87,15 @@ fn paste_image(bot: State<Bot>, name: String, data: Vec<u8>) {
 }
 
 #[tauri::command]
+fn open_link(address: String) {
+    if let Ok(address) = Url::parse(&address)
+        && matches!(address.scheme(), "https" | "http")
+    {
+        _ = open::that_detached(address.as_str());
+    }
+}
+
+#[tauri::command]
 fn copy(text: String) -> Result<(), String> {
     arboard::Clipboard::new().and_then(|mut it| it.set_text(text)).map_err(|error| error.to_string())
 }
@@ -123,13 +132,7 @@ fn react(app: &AppHandle, change: Change) {
         }
         Change::Level(level) => _ = to.emit("level", level),
         Change::Heard => play_heard(),
-        Change::Open(address) => {
-            if let Ok(address) = Url::parse(&address)
-                && matches!(address.scheme(), "https" | "http")
-            {
-                _ = open::that_detached(address.as_str());
-            }
-        }
+        Change::Open(address) => open_link(address),
         Change::Front => windows::chat(&to),
         Change::Alert => windows::flash(&to),
         #[cfg(feature = "direct")]
@@ -239,6 +242,7 @@ fn main() {
             pick_images,
             pick_icon,
             paste_image,
+            open_link,
             copy,
             open_microphone_settings,
             show_microphone_modes,

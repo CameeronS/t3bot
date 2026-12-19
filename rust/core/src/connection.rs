@@ -323,6 +323,8 @@ struct ReadResult {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Item {
+    #[serde(alias = "timestamp")]
+    created_at: Option<String>,
     r#type: String,
     run_id: Option<String>,
     text: Option<String>,
@@ -423,7 +425,12 @@ impl T3Connection {
                 "assistant_message" => "assistant",
                 _ => return None,
             };
-            Some(Message { role: role.into(), run_id: item.run_id, text: item.text.unwrap_or_default() })
+            Some(Message {
+                created_at: item.created_at,
+                role: role.into(),
+                run_id: item.run_id,
+                text: item.text.unwrap_or_default(),
+            })
         });
         Ok(Snapshot { thread: read.thread, messages: messages.collect() })
     }

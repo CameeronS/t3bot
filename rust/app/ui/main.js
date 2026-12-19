@@ -7,6 +7,7 @@ import { Face, nextAppearance, Portrait } from "./face.js";
 import { Icon } from "./icons.js";
 import { Images } from "./images.js";
 import { DictationControls, HangUpButton, HotkeyLabel, isDirect, isMac, MicrophoneButton, Middle, MuteButton, Notice, Round, SoundLevel, WindowButtons } from "./parts.js";
+import { Copy, Markdown } from "./markdown.js";
 import { Tagged } from "./tags.js";
 
 const narrow = matchMedia("(max-width: 540.9px)");
@@ -184,8 +185,15 @@ function Welcome({ view, bot, isBroken }) {
 
 function Transcript({ view, bot }) {
   const place = useRef(), isAtEnd = useRef(true);
+  const [away, setAway] = useState(false);
+  const scroll = () => {
+    const node = place.current;
+    isAtEnd.current = node.scrollHeight - node.scrollTop - node.clientHeight < 12;
+    setAway(!isAtEnd.current);
+  };
   const follow = () => {
     if (isAtEnd.current) place.current.scrollTop = place.current.scrollHeight;
+    scroll();
   };
   // Pictures and the size of the window change the height too.
   useLayoutEffect(() => {
@@ -194,22 +202,61 @@ function Transcript({ view, bot }) {
     watcher.observe(place.current.firstElementChild);
     return () => watcher.disconnect();
   }, []);
-  const scroll = ({ target }) => (isAtEnd.current = target.scrollHeight - target.scrollTop - target.clientHeight < 12);
+  const latest = () => {
+    isAtEnd.current = true;
+    follow();
+  };
+  const pause = () => { isAtEnd.current = false; };
 
-  return html`<div class="transcript" ref=${place} onScroll=${scroll} tabindex="-1">
+  return html`<div class="timeline"><div class="transcript" ref=${place} onScroll=${scroll} tabindex="-1">
     <div role="log">
-      ${view.lines.map((line) => html`<${Line} key=${line.id} line=${line} bot=${bot} bots=${view.bots} />`)}
+      ${view.lines.map((line, i) => html`<${Line} key=${line.id} line=${line} previous=${view.lines[i-1]?.kind.type} pause=${pause} bot=${bot} bots=${view.bots} />`)}
       ${view.phase.is === "thinking" && !view.draft.isSending && html`<div class="thinking"><${Icon} name="dots" size=${15} />Thinking…</div>`}
     </div>
+    </div>
+    ${away && html`<button class="latest" onClick=${latest}><${Icon} name="down" size=${16} />Jump to latest</button>`}
   </div>`;
 }
 
-function Line({ line, bot, bots }) {
+function Fold({ children, pause }) {
+  const body = useRef();
+  const [tall, setTall] = useState(false), [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => setTall(body.current.offsetHeight > 180));
+    observer.observe(body.current);
+    return () => observer.disconnect();
+  }, []);
+  return html`<div class=${tall && !open ? "folded" : ""}><div ref=${body}>${children}</div></div>
+    ${tall && html`<button class="more" aria-expanded=${open} onClick=${() => { pause(); setOpen(!open); }}>${open ? "Show less" : "Show more"}</button>`}`;
+}
+
+function Line({ line, previous, pause, bot, bots }) {
+  const [open, setOpen] = useState(false);
+  const { type, name } = line.kind;
+  const mine = type === "user", note = type === "note" || type === "news", sent = type === "sent" || type === "sentThread";
+  const same = type === previous || (!mine && !note && ["reply", "sent", "sentThread"].includes(previous));
+  const time = Date.parse(line.createdAt);
   const images = line.images.length ? html`<${Images} images=${line.images} />`
     : line.imageCount > 0 && html`<div class="image-count"><${Icon} name="photo" size=${12} />${line.imageCount === 1 ? "1 image attached" : `${line.imageCount} images attached`}</div>`;
-  if (line.isUser) return html`<div class="line mine">${images}${line.text && html`<p aria-label=${`You, ${line.text}`}><${Tagged} text=${line.text} bots=${bots} /></p>`}</div>`;
-  if (line.isNote) return html`<div class="line note"><${Icon} name="note" size=${13} /><div><p>${line.text}</p>${images}</div></div>`;
-  return html`<div class="line"><${Face} bot=${bot} size=${29} still /><p aria-label=${`${bot.name}, ${line.text}`}>${line.text}</p></div>`;
+  const style = mine ? "mine" : note ? "note" : "theirs";
+  return html`<div class=${"line " + style + (same ? " same" : "")} aria-label=${mine ? "You" : note ? "Note" : bot.name}>
+    ${note ? html`<${Icon} name="note" size=${13} />` : !mine && !same && html`<${Face} bot=${bot} size=${29} still />`}
+    <div class=${sent ? "message sent" : "message"}>
+      ${note && name && html`<strong>${name}</strong>`}
+      ${images}
+      ${sent && html`<button class="recipient" aria-expanded=${open} onClick=${() => { pause(); setOpen(!open); }}>
+        <${Icon} name=${open ? "down" : "chevron"} size=${14} />Sent to ${name}
+        ${!open && html`<span>${line.text}</span>`}
+      </button>`}
+      ${sent ? open && html`<${Markdown} text=${line.text} />` : line.text && html`<${Fold} pause=${pause}>
+        ${mine ? html`<p><${Tagged} text=${line.text} bots=${bots} /></p>` : html`<${Markdown} text=${line.text} />`}
+      <//>`}
+      <div class="message-tools">
+        ${Number.isFinite(time) && html`<time datetime=${line.createdAt}>${new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>`}
+        ${line.text && html`<${Copy} text=${line.text} />`}
+      </div>
+    </div>
+  </div>`;
 }
 
 // Clicking a button leaves the cursor in the message, and closing a menu brings it back there.

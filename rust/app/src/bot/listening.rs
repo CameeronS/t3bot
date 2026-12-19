@@ -331,11 +331,15 @@ impl Bots {
             let state = &mut *self.change();
             let last = state.view.lines.last_mut();
             match state.view.phase {
-                Phase::Thinking if last.as_ref().is_some_and(|line| line.is_user && state.spoken == Some(line.id)) => {
+                Phase::Thinking
+                    if last
+                        .as_ref()
+                        .is_some_and(|line| line.kind == t3bot_core::brain::Kind::User && state.spoken == Some(line.id)) =>
+                {
                     state.interruption = Some(Interruption::StillTalking);
                 }
                 Phase::Thinking | Phase::Speaking => {
-                    if let Some(line) = last.filter(|line| !line.is_user && !heard.is_empty())
+                    if let Some(line) = last.filter(|line| line.kind != t3bot_core::brain::Kind::User && !heard.is_empty())
                         && line.text.len() > heard.len()
                         && line.text.starts_with(&heard)
                     {

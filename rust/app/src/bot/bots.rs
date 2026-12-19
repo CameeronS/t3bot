@@ -166,7 +166,14 @@ impl Bots {
                     Heard::Conversation => "’s conversation",
                 };
                 let text = format!("{}{what}: “{}”", answer.from, answer.text);
-                lines.push(Line { id: state.last_line, is_user: false, is_note: true, text, images: vec![], image_count: 0 });
+                lines.push(Line {
+                    id: state.last_line,
+                    created_at: None,
+                    kind: t3bot_core::brain::Kind::Note,
+                    text,
+                    images: vec![],
+                    image_count: 0,
+                });
             }
             state.view.show_lines(&bot.id, lines);
         });

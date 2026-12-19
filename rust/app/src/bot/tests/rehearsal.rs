@@ -169,7 +169,9 @@ impl Rehearsal {
 
     /// Waits for a reply to the user's last words, and returns both.
     async fn reply(&self, before: usize) -> (String, String) {
-        let is_there = |view: View| view.lines.len() >= before + 2 && view.lines.last().is_some_and(|line| !line.is_user);
+        let is_there = |view: View| {
+            view.lines.len() >= before + 2 && view.lines.last().is_some_and(|line| line.kind != t3bot_core::brain::Kind::User)
+        };
         self.until("a reply", || is_there(self.world.view())).await;
         let view = self.world.view();
         let (said, answer) = (&view.lines[view.lines.len() - 2].text, last(&view));

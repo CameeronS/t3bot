@@ -23,6 +23,7 @@ export const pasteImage = async (file) => ask("paste_image", { name: file.name, 
 export const openMicrophoneSettings = () => ask("open_microphone_settings");
 /** The choice between Voice Isolation and the others, on a Mac. */
 export const showMicrophoneModes = () => ask("show_microphone_modes");
+export const openLink = (address) => ask("open_link", { address });
 export const copy = (text) => ask("copy", { text });
 /** Minimizes, zooms or closes this window, for where the system's own buttons aren't shown. */
 export const thisWindow = tauri?.window.getCurrentWindow();

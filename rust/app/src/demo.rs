@@ -10,6 +10,7 @@ use t3bot_core::{
 #[cfg(feature = "direct")]
 use crate::view::{Agents, Approval, Runner};
 use crate::view::{Attention, Glance, Line, Model, Phase, Picture, Theme, View};
+use t3bot_core::brain::Kind;
 
 /// One screen to draw. The name is the one `T3Bot --snapshot` gives the same picture.
 #[derive(Serialize)]
@@ -30,7 +31,14 @@ pub struct Shot {
 const LEVELS: [f32; 18] = [0., 0.1, 0.28, 0.6, 0.34, 0.95, 0.53, 0.3, 0.16, 0.32, 0.67, 0.85, 0.4, 0.16, 0.45, 0.3, 0.15, 0.];
 
 fn line(is_user: bool, text: &str) -> Line {
-    Line { id: 0, is_user, is_note: false, text: text.into(), images: vec![], image_count: 0 }
+    Line {
+        created_at: Some("2026-01-01T10:15:00Z".into()),
+        id: 0,
+        kind: if is_user { Kind::User } else { Kind::Reply },
+        text: text.into(),
+        images: vec![],
+        image_count: 0,
+    }
 }
 
 fn talk() -> Vec<Line> {
@@ -38,7 +46,7 @@ fn talk() -> Vec<Line> {
         line(true, "What’s running right now?"),
         line(false, "The dashboard tests are running. The login screen is ready for review."),
         line(true, "Ask Dashboard to add a dark theme."),
-        line(false, "Sent to Dashboard: “Add a dark theme.”"),
+        Line { kind: Kind::SentThread("Dashboard".into()), ..line(false, "Add a dark theme.") },
     ]
 }
 
@@ -131,10 +139,10 @@ pub fn shots() -> Vec<Shot> {
         line(false, "I’ll use a dark bar with a live waveform, mute and end call."),
     ];
     let inbox = vec![
-        Line { is_note: true, ..line(false, "Chef sent: “What’s a good lunch before a run?”") },
+        Line { kind: Kind::Note, ..line(false, "Chef sent: “What’s a good lunch before a run?”") },
         line(false, "A banana and some toast about an hour beforehand."),
         line(true, "Tell Chef we have bananas."),
-        line(false, "Sent to Chef: “We have bananas.”"),
+        Line { kind: Kind::Sent("Chef".into()), ..line(false, "We have bananas.") },
     ];
     let renamed = || {
         let view = demo(Phase::Listening, talk(), "Max", &["Chef", "Coach"]);
@@ -189,7 +197,8 @@ pub fn shots() -> Vec<Shot> {
     let tagged = || {
         let lines = vec![
             line(true, "Ask @Scout how Hex does it, and tell @Dr. Eggbot I’m late. Not scout@example.com."),
-            line(false, "Sent to Scout: “How does Hex hear speech?” Sent to Dr. Eggbot: “They’re running late.”"),
+            Line { kind: Kind::Sent("Scout".into()), ..line(false, "How does Hex hear speech?") },
+            Line { kind: Kind::Sent("Dr. Eggbot".into()), ..line(false, "They’re running late.") },
         ];
         tagging(lines, "")
     };
@@ -216,6 +225,17 @@ pub fn shots() -> Vec<Shot> {
     shot("glance-bar", "bar", BAR, false, None, glance());
     shot("recording", "bar", BAR, false, None, locked());
     shot("empty", "main", USUAL, false, None, ready(vec![], &[]));
+    for (name, light) in [("forward-light", true), ("forward-dark", false)] {
+        let request = "Please review the new chat layout on a narrow window and a wide one. Check that long messages fold, that replies stay separate and that code can be copied without losing indentation. Try expanding the first message while reading an older reply. Confirm that the view stays where you left it. Check the same conversation in light and dark mode. Include screenshots and write down any differences you see after reopening the chat.";
+        let lines = vec![
+            line(true, "Ask Potato to check the chat layout."),
+            line(false, "I’ll send over the review checklist."),
+            Line { kind: Kind::Sent("Potato".into()), ..line(false, request) },
+            line(false, "Potato checked **both themes**. The layout holds up at both widths."),
+            line(false, "Two details stood out:\n\n- Long messages open in place.\n- Code keeps its indentation when copied."),
+        ];
+        shot(name, "main", (720, 570), light, None, ready(lines, &["Potato"]));
+    }
     shot("chat", "main", USUAL, false, None, chat());
     shot(
         "hands-free",

@@ -4,7 +4,7 @@ use std::{pin::pin, rc::Rc, time::Duration};
 
 use t3bot_core::{
     Error, Result,
-    brain::{Context, Ending, Event, Input, Interruption, NOT_FOR_ME, Outcome},
+    brain::{Context, Ending, Event, Input, Interruption, Kind, NOT_FOR_ME, Outcome},
     deletion::{self, Deletion},
     place::COMPUTER,
     roster::Profile,
@@ -141,7 +141,7 @@ impl Bots {
                 {
                     message.text = format!("{} {}", before.text, message.text);
                 }
-                state.spoken = Some(state.add_line(true, &message.text, vec![]));
+                state.spoken = Some(state.add_line(Kind::User, &message.text, vec![]));
                 // After a long break they've likely forgotten whom they were talking to.
                 if self.has_passed(state.last_passed_on, 15 * 60) {
                     state.view.contact = None;
@@ -234,7 +234,7 @@ impl Bots {
                     Event::Submitted => {
                         let Some(message) = message else { continue };
                         let state = &mut *self.change();
-                        state.add_line(true, &message.text, message.pictures.clone());
+                        state.add_line(Kind::User, &message.text, message.pictures.clone());
                         if let Some(draft) = state.draft_of(&message.drafted_for) {
                             draft.clear();
                         }
@@ -255,7 +255,7 @@ impl Bots {
                             }
                             match state.view.lines.iter_mut().find(|line| Some(line.id) == answer) {
                                 Some(line) => line.text += &format!(" {sentence}"),
-                                None => answer = Some(state.add_line(false, &sentence, vec![])),
+                                None => answer = Some(state.add_line(Kind::Reply, &sentence, vec![])),
                             }
                         }
                         // It's out now, so being interrupted doesn't bring it up again.
@@ -276,10 +276,26 @@ impl Bots {
                     }
                 }
             }
-            answer.is_some()
+            answer
         };
-        let (outcome, wrote) = tokio::join!(ask(feed), show);
+        let (outcome, answer) = tokio::join!(ask(feed), show);
         let outcome = outcome?;
+        let wrote = !outcome.display.is_empty();
+        if self.now().current() == speaker {
+            let state = &mut *self.change();
+            let mut rows = outcome.display.iter();
+            if let Some(line) = state.view.lines.iter_mut().find(|line| Some(line.id) == answer) {
+                if let Some(first) = rows.next() {
+                    line.text.clone_from(&first.text);
+                    line.kind.clone_from(&first.kind);
+                } else {
+                    state.view.lines.retain(|line| Some(line.id) != answer);
+                }
+            }
+            for row in rows {
+                state.add_line(row.kind.clone(), &row.text, vec![]);
+            }
+        }
         match outcome.ending {
             Ending::Finished | Ending::Working => {}
             Ending::Asking => {
@@ -421,7 +437,7 @@ impl Bots {
     /// Says something in the app's own words, such as the question whether to delete these bots.
     pub(super) fn ask_about(&self, asked: Deletion, sentences: &[String], aloud: bool) {
         self.set_deletion(Some(asked));
-        self.change().add_line(false, &sentences.join(" "), vec![]);
+        self.change().add_line(Kind::Reply, &sentences.join(" "), vec![]);
         if aloud {
             self.change().view.phase = Phase::Speaking;
             sentences.iter().for_each(|sentence| self.say_aloud(sentence));
@@ -474,7 +490,7 @@ impl Bots {
         let aloud = {
             let state = &mut *self.change();
             (state.view.phase, state.view.problem) = (Phase::Thinking, None);
-            let line = state.add_line(true, &message.text, vec![]);
+            let line = state.add_line(Kind::User, &message.text, vec![]);
             if message.is_spoken() {
                 state.spoken = Some(line);
             } else {

@@ -165,12 +165,19 @@ struct Run {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Said {
+    created_at: Option<String>,
     role: String,
     run: String,
     text: String,
     /// The agent's id for the message, which its pieces share.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     agent_id: Option<String>,
+}
+
+impl Said {
+    fn new(role: &str, run: String, text: String, agent_id: Option<String>) -> Self {
+        Self { created_at: Some(Timestamp::now().to_string()), role: role.into(), run, text, agent_id }
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -256,7 +263,12 @@ impl Thread {
         let all = &self.saved.messages;
         let messages = all[all.len().saturating_sub(messages)..]
             .iter()
-            .map(|said| Message { role: said.role.clone(), run_id: Some(said.run.clone()), text: said.text.clone() })
+            .map(|said| Message {
+                created_at: said.created_at.clone(),
+                role: said.role.clone(),
+                run_id: Some(said.run.clone()),
+                text: said.text.clone(),
+            })
             .collect();
         Snapshot { thread, messages }
     }
@@ -529,7 +541,7 @@ impl Direct {
                 prompt = format!("{lesson}\n\n");
             }
         }
-        thread.saved.messages.push(Said { role: "user".into(), run: run.clone(), text: text.clone(), agent_id: None });
+        thread.saved.messages.push(Said::new("user", run.clone(), text.clone(), None));
         if let Some((marker, block)) = prefix {
             thread.saved.pending = Some(Pending { run, marker });
             if let Err(error) = self.persist(&thread.saved) {
@@ -700,7 +712,7 @@ impl Direct {
                 let same = messages.iter_mut().rfind(|said| said.run == run && said.agent_id.as_ref() == Some(&message));
                 match same {
                     Some(said) => said.text += &piece,
-                    None => messages.push(Said { role: "assistant".into(), run, text: piece, agent_id: Some(message) }),
+                    None => messages.push(Said::new("assistant", run, piece, Some(message))),
                 }
             }
             // Work in the background may ask between turns, so this begins none.
@@ -849,7 +861,7 @@ impl Direct {
             },
             Mode::Auto => {
                 let thread = state.thread(id)?;
-                let said = Said { role: "user".into(), run: active.clone(), text: message.into(), agent_id: None };
+                let said = Said::new("user", active.clone(), message.into(), None);
                 thread.saved.messages.push(said);
                 thread.outbox.push(Command::Say { text: message.into(), images });
                 thread.has_said_more = true;
@@ -998,7 +1010,7 @@ fn end(thread: &mut Thread, status: &str, problem: Option<String>) {
     if let Some(problem) = problem.filter(|problem| !problem.trim().is_empty()) {
         let messages = &mut thread.saved.messages;
         if !messages.iter().any(|said| said.run == run && said.role == "assistant" && said.text.contains(problem.trim())) {
-            messages.push(Said { role: "assistant".into(), run, text: problem, agent_id: None });
+            messages.push(Said::new("assistant", run, problem, None));
         }
     }
     thread.is_stopping = false;

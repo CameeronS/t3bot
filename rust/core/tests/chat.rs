@@ -62,7 +62,7 @@ fn messages(server: &TestServer) -> Vec<String> {
 }
 
 fn message(role: &str, run: &str, text: &str) -> Message {
-    Message { role: role.into(), run_id: Some(run.into()), text: text.into() }
+    Message { created_at: None, role: role.into(), run_id: Some(run.into()), text: text.into() }
 }
 
 fn texts(lines: &[Line]) -> Vec<&str> {
@@ -108,7 +108,7 @@ async fn history_keeps_images_with_their_caption_and_bot() {
     let pasted = "[Message from another bot]\nA: literal\n\n[Your name]\nExample";
     bot.ask(pasted, &input, Context::default(), |_| ()).await.unwrap();
     let line = bot.history().await.unwrap().remove(0);
-    assert!(line.is_user && !line.is_note);
+    assert_eq!(line.kind, brain::Kind::User);
     assert_eq!(line.text, pasted);
     assert_eq!(line.input, input);
     // After a restart T3 returns the transcript, without the original image bytes.
@@ -120,7 +120,7 @@ async fn history_keeps_images_with_their_caption_and_bot() {
     assert_eq!((only.text.as_str(), &only.input), ("", &input));
     bot.receive("Take a look", "Chef", "Coach", None, &[], std::slice::from_ref(&photo)).await.unwrap();
     let note = bot.history().await.unwrap().remove(0);
-    assert!(note.is_note && !note.is_user);
+    assert_eq!(note.kind, brain::Kind::Note);
     assert_eq!(note.text, "Chef sent: “Take a look”");
     assert_eq!(note.input.images(), [photo]);
 }
@@ -478,8 +478,14 @@ fn only_an_answer_of_its_own_brings_the_user_back_to_the_bot() {
         ("", false),
     ] {
         let orders = orders::read(reply, true).orders;
-        let outcome =
-            brain::Outcome { text: reply.into(), ending: Ending::Finished, orders, run: None, began: jiff::Timestamp::MIN };
+        let outcome = brain::Outcome {
+            display: vec![],
+            text: reply.into(),
+            ending: Ending::Finished,
+            orders,
+            run: None,
+            began: jiff::Timestamp::MIN,
+        };
         assert_eq!(outcome.is_for_bot(), is_own, "{reply}");
     }
 }
@@ -502,11 +508,11 @@ fn messages_between_bots_show_as_notes() {
         ],
         |_| vec![],
     );
-    assert_eq!(texts(&lines), ["Overlord sent: “Eggs: how many?”", "Two. Zed says hi."]);
+    assert_eq!(texts(&lines), ["Overlord sent: “Eggs: how many?”", "Two.", "Zed says hi."]);
 }
 
 #[test]
-fn history_reads_as_one_line_per_turn() {
+fn history_reads_as_one_line_per_message() {
     let lines = brain::lines(
         &[
             message("user", "r", "Start it"),
@@ -518,8 +524,11 @@ fn history_reads_as_one_line_per_turn() {
         ],
         |_| vec![],
     );
-    assert_eq!(texts(&lines), ["Start it", "I'll start it. Done.", "Thanks"]);
-    assert_eq!(lines.iter().map(|line| line.is_user).collect::<Vec<_>>(), [true, false, true]);
+    assert_eq!(texts(&lines), ["Start it", "I'll start [it](t3-thread://x).", "Done.", "Thanks"]);
+    assert_eq!(
+        lines.iter().map(|line| line.kind == t3bot_core::brain::Kind::User).collect::<Vec<_>>(),
+        [true, false, false, true]
+    );
 }
 
 #[test]
@@ -533,7 +542,8 @@ fn conversation_shows_what_was_passed_on_but_not_the_news_itself() {
         ],
         |_| vec![],
     );
-    assert_eq!(texts(&lines), ["Tell Bob hi", "Sent: “Hi.” Bob says hi back."]);
+    assert_eq!(texts(&lines), ["Tell Bob hi", "Hi.", "Bob says hi back."]);
+    assert_eq!(lines[2].kind, brain::Kind::News("Bob".into()));
 }
 
 #[test]
@@ -548,7 +558,7 @@ fn conversation_shows_the_retry_but_not_the_report() {
         ],
         |_| vec![],
     );
-    assert_eq!(texts(&lines), ["Tell Bob hi", "Sent: “Hi.”", "Did it work?"]);
+    assert_eq!(texts(&lines), ["Tell Bob hi", "Hi.", "Did it work?"]);
 }
 
 /// Blocks are found by whole characters, so these only look like them.
@@ -943,4 +953,37 @@ async fn what_was_read_is_told_to_the_bot_but_not_shown_as_the_users_words() {
     let history = [message("user", "r", &told), message("assistant", "r", "Scout is idle.")];
     assert_eq!(texts(&brain::lines(&history, |_| vec![])), ["Scout is idle."]);
     assert_eq!(orders::read("(read Scout)\nLet me look.", true).orders, [Order::Read("Scout".into())]);
+}
+
+#[test]
+fn display_keeps_code_and_long_forwards_separate_from_speech() {
+    let code = "Try this.\n\n```rust\nlet a = 1;\n```";
+    let body = "More details.\n".repeat(100);
+    let text = format!("{code}\n(send Potato)\n{body}");
+    let rows = brain::lines(&[message("assistant", "1", &text)], |_| vec![]);
+    assert_eq!(texts(&rows), [code, body.trim()]);
+    assert_eq!(rows[1].kind, brain::Kind::Sent("Potato".into()));
+    assert_eq!(t3bot_core::speech_text::spoken(&orders::read(&text, true).speech), "Try this. I left some code in the thread.");
+}
+
+#[tokio::test]
+async fn live_replies_keep_the_same_markdown_and_boundaries_as_history() {
+    let server = TestServer::scripted(|request| {
+        if !is_following(request) {
+            return None;
+        }
+        result(json!({
+            "thread": {"status": "completed", "latestRunId": "turn"},
+            "items": [
+                {"type":"assistant_message", "runId":"turn", "text":"**Ready.**", "createdAt":"2026-03-10T10:00:00Z"},
+                {"type":"assistant_message", "runId":"turn", "text":"Try this.\n\n```rust\nlet a = 1;\n```"}
+            ]
+        }))
+    })
+    .await;
+    let mut heard = vec![];
+    let answer = bot(&server).ask("Code?", &Input::Spoken, Context::default(), |event| heard.push(event)).await.unwrap();
+    assert_eq!(texts(&answer.display), ["**Ready.**", "Try this.\n\n```rust\nlet a = 1;\n```"]);
+    assert_eq!(answer.display[0].created_at.as_deref(), Some("2026-03-10T10:00:00Z"));
+    assert_eq!(heard, ["Ready.", "Try this.", "I left some code in the thread."].map(|s| Event::Sentence(s.into())));
 }
